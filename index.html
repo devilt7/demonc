@@ -1,0 +1,934 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Q版魔王城保衛戰 | Chibi Demon Castle TD</title>
+<style>
+  :root {
+    --bg: #1a1025;
+    --panel: #2b1d3d;
+    --panel-light: #3c2954;
+    --accent: #ff6b9d;
+    --gold: #ffd166;
+    --mana: #64dfdf;
+    --hp: #ff595e;
+    --text: #fff8f0;
+    --muted: #c8b8db;
+  }
+  * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+  body {
+    margin: 0; padding: 0; background: var(--bg); color: var(--text);
+    font-family: "PingFang TC", "Microsoft JhengHei", system-ui, -apple-system, sans-serif;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    min-height: 100vh; overflow-x: hidden;
+  }
+  #app {
+    width: 100%; max-width: 480px; display: flex; flex-direction: column;
+    background: var(--panel); box-shadow: 0 10px 40px rgba(0,0,0,0.6);
+    border-radius: 16px; overflow: hidden; border: 2px solid #4a3566;
+  }
+  @media (max-width: 500px) {
+    #app { border-radius: 0; border: none; min-height: 100vh; }
+  }
+
+  /* Header / HUD */
+  .hud {
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px;
+    padding: 8px 10px; background: #211430; border-bottom: 2px solid #4a3566;
+    font-size: 13px; font-weight: bold; text-align: center;
+  }
+  .hud-item { background: var(--panel-light); padding: 4px 2px; border-radius: 8px; }
+  .hud-val { display: block; font-size: 15px; }
+  .hp-text { color: var(--hp); }
+  .mana-text { color: var(--mana); }
+  .time-text { color: var(--gold); }
+  .wave-text { color: var(--accent); }
+
+  /* Canvas Wrapper */
+  .canvas-wrap {
+    position: relative; width: 100%; aspect-ratio: 3 / 4;
+    background: #2e203f; cursor: pointer; touch-action: none;
+  }
+  canvas { width: 100%; height: 100%; display: block; }
+
+  /* Info Bar */
+  .info-bar {
+    padding: 8px 12px; background: #241736; border-top: 1px solid #4a3566;
+    border-bottom: 1px solid #4a3566; font-size: 12px; min-height: 46px;
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  }
+  .info-text { color: var(--muted); line-height: 1.35; flex: 1; }
+  .info-text b { color: var(--gold); }
+  .tower-actions { display: flex; gap: 6px; }
+  .btn-sm {
+    border: none; border-radius: 8px; padding: 6px 10px; font-size: 12px; font-weight: bold;
+    cursor: pointer; color: #fff; background: #6c5ce7; transition: 0.15s;
+  }
+  .btn-sm:active { transform: scale(0.95); }
+  .btn-sell { background: #d63031; }
+
+  /* Shop Panel */
+  .shop {
+    display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px;
+    padding: 8px; background: #211430;
+  }
+  .unit-btn {
+    background: var(--panel-light); border: 2px solid transparent; border-radius: 10px;
+    padding: 6px 2px; color: var(--text); cursor: pointer; text-align: center;
+    transition: 0.15s; display: flex; flex-direction: column; align-items: center;
+  }
+  .unit-btn.selected { border-color: var(--gold); background: #503470; transform: translateY(-2px); }
+  .unit-btn.disabled { opacity: 0.45; }
+  .unit-icon { font-size: 22px; line-height: 1.2; }
+  .unit-name { font-size: 10px; font-weight: bold; margin-top: 2px; white-space: nowrap; }
+  .unit-cost { font-size: 11px; color: var(--mana); font-weight: bold; }
+
+  /* Controls Row */
+  .controls {
+    display: flex; gap: 8px; padding: 8px 10px; background: #1a1025;
+  }
+  .btn-ult {
+    flex: 2; border: none; border-radius: 10px; padding: 10px; font-size: 14px; font-weight: bold;
+    background: linear-gradient(135deg, #ff595e, #ff924c); color: #fff; cursor: pointer;
+  }
+  .btn-ult:disabled { background: #444; color: #999; cursor: not-allowed; }
+  .btn-icon {
+    flex: 0.7; border: none; border-radius: 10px; padding: 10px; font-size: 14px; font-weight: bold;
+    background: var(--panel-light); color: var(--text); cursor: pointer;
+  }
+
+  /* Overlays */
+  .overlay {
+    position: absolute; inset: 0; background: rgba(20, 10, 32, 0.92);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    padding: 20px; text-align: center; z-index: 20; overflow-y: auto;
+  }
+  .hidden { display: none !important; }
+  .title { font-size: 26px; font-weight: 900; color: var(--gold); margin: 0 0 6px; text-shadow: 0 3px 0 #5b2a86; }
+  .subtitle { font-size: 13px; color: var(--muted); margin: 0 0 16px; line-height: 1.4; }
+  .lang-switch { display: flex; gap: 10px; margin-bottom: 14px; }
+  .lang-btn {
+    padding: 8px 18px; border-radius: 20px; border: 2px solid #5c3d82;
+    background: var(--panel-light); color: #fff; font-weight: bold; cursor: pointer;
+  }
+  .lang-btn.active { background: var(--accent); border-color: #fff; }
+  .input-box {
+    width: 85%; max-width: 260px; padding: 10px 14px; border-radius: 10px;
+    border: 2px solid #5c3d82; background: #140b20; color: #fff; font-size: 15px;
+    text-align: center; margin-bottom: 12px;
+  }
+  .btn-primary {
+    width: 85%; max-width: 260px; padding: 12px; border: none; border-radius: 12px;
+    background: linear-gradient(135deg, #ff6b9d, #ff9f43); color: #fff;
+    font-size: 17px; font-weight: 900; cursor: pointer; margin-bottom: 10px;
+    box-shadow: 0 4px 0 #a3325b;
+  }
+  .btn-primary:active { transform: translateY(2px); box-shadow: 0 2px 0 #a3325b; }
+  .btn-secondary {
+    width: 85%; max-width: 260px; padding: 9px; border: 2px solid #5c3d82;
+    border-radius: 12px; background: transparent; color: var(--muted);
+    font-size: 14px; font-weight: bold; cursor: pointer; margin-bottom: 8px;
+  }
+  .lb-box {
+    width: 100%; max-height: 220px; overflow-y: auto; background: #1f132e;
+    border-radius: 10px; padding: 8px; margin: 10px 0; text-align: left; font-size: 12px;
+  }
+  .lb-row {
+    display: grid; grid-template-columns: 32px 1fr 64px 48px; gap: 4px;
+    padding: 6px 4px; border-bottom: 1px solid #382552; align-items: center;
+  }
+  .lb-row.head { font-weight: bold; color: var(--gold); border-bottom: 2px solid #5c3d82; }
+  .status-msg { font-size: 11px; color: var(--mana); min-height: 16px; margin-bottom: 6px; }
+</style>
+</head>
+<body>
+
+<div id="app">
+  <!-- HUD -->
+  <div class="hud">
+    <div class="hud-item"><span id="lbl-hp">城門 HP</span><span class="hud-val hp-text" id="val-hp">20</span></div>
+    <div class="hud-item"><span id="lbl-mana">魔力</span><span class="hud-val mana-text" id="val-mana">180</span></div>
+    <div class="hud-item"><span id="lbl-time">生存時間</span><span class="hud-val time-text" id="val-time">00:00</span></div>
+    <div class="hud-item"><span id="lbl-wave">波次</span><span class="hud-val wave-text" id="val-wave">1</span></div>
+  </div>
+
+  <!-- Game Area -->
+  <div class="canvas-wrap">
+    <canvas id="gameCanvas" width="360" height="480"></canvas>
+
+    <!-- Start Overlay -->
+    <div class="overlay" id="startOverlay">
+      <div class="title" id="t-title">🏰 Q版魔王城保衛戰</div>
+      <div class="subtitle" id="t-sub">英雄從上方湧入！你註定會輸，但能撐多久？</div>
+      <div class="lang-switch">
+        <button class="lang-btn active" id="btn-zh">繁體中文</button>
+        <button class="lang-btn" id="btn-en">English</button>
+      </div>
+      <input type="text" id="playerName" class="input-box" maxlength="12" placeholder="輸入魔王暱稱...">
+      <button class="btn-primary" id="btnStart">開始防守 ▶</button>
+      <button class="btn-secondary" id="btnOpenLB">🏆 查看排行榜</button>
+    </div>
+
+    <!-- Game Over Overlay -->
+    <div class="overlay hidden" id="gameOverOverlay">
+      <div class="title" id="go-title">💀 魔王城淪陷！</div>
+      <div class="subtitle" id="go-summary">你成功守住了 00:00（第 1 波）</div>
+      <div class="status-msg" id="save-status"></div>
+      <div class="lb-box" id="go-lb"></div>
+      <button class="btn-primary" id="btnRestart">再戰一次 ↻</button>
+      <button class="btn-secondary" id="btnBackMenu">返回主畫面</button>
+    </div>
+
+    <!-- Leaderboard Overlay -->
+    <div class="overlay hidden" id="lbOverlay">
+      <div class="title" id="lb-title">🏆 魔王生存排行榜</div>
+      <div class="status-msg" id="lb-status">載入中...</div>
+      <div class="lb-box" id="lb-content"></div>
+      <button class="btn-secondary" id="btnCloseLB">返回</button>
+    </div>
+  </div>
+
+  <!-- Info / Selected Unit Bar -->
+  <div class="info-bar">
+    <div class="info-text" id="infoText">點擊下方魔獸選擇，再點擊空地建造！</div>
+    <div class="tower-actions hidden" id="towerActions">
+      <button class="btn-sm" id="btnUpgrade">升級</button>
+      <button class="btn-sm btn-sell" id="btnSell">出售</button>
+    </div>
+  </div>
+
+  <!-- Shop -->
+  <div class="shop" id="shopPanel"></div>
+
+  <!-- Controls -->
+  <div class="controls">
+    <button class="btn-ult" id="btnUlt">🔥 魔王震怒 (就緒)</button>
+    <button class="btn-icon" id="btnSpeed">1x</button>
+    <button class="btn-icon" id="btnMute">🔊</button>
+  </div>
+</div>
+
+<script>
+// ================= 設定區：貼上你的 Google Apps Script 網址 =================
+const GOOGLE_SHEET_API_URL = "https://script.google.com/macros/s/AKfycbzE0qTNR_hZwFd6AJM2ZNmPyOFa98S34hON6keUZBk26gN2cGsEnd-duEV0wb2m8Be07A/exec"; // 例如: "https://script.google.com/macros/s/AKfycb.../exec"
+// =========================================================================
+
+const I18N = {
+  zh: {
+    title: "🏰 Q版魔王城保衛戰",
+    sub: "英雄從上方湧入！你註定會輸，比拚誰撐最久！",
+    namePlaceholder: "輸入魔王暱稱...",
+    start: "開始防守 ▶",
+    viewLB: "🏆 查看排行榜",
+    hp: "城門 HP", mana: "魔力", time: "生存時間", wave: "波次",
+    defaultTip: "先點下方魔獸查看能力，再點道路旁的格子放置！",
+    upgrade: "升級", sell: "出售",
+    ultReady: "🔥 魔王震怒 (全場暈眩+傷害)",
+    ultCD: "🔥 魔王震怒冷卻",
+    goTitle: "💀 魔王城淪陷！",
+    goSummary: (t, w) => `你成功守住了 <b>${t}</b>（第 <b>${w}</b> 波）`,
+    restart: "再戰一次 ↻",
+    backMenu: "返回主畫面",
+    lbTitle: "🏆 魔王生存排行榜",
+    close: "返回",
+    lbRank: "#", lbName: "魔王", lbTime: "時間", lbWave: "波",
+    saving: "正在上傳戰績至排行榜...",
+    savedOnline: "✅ 已同步至 Google 排行榜！",
+    savedLocal: "ℹ️ 已存於本機（未設定雲端網址）",
+    loadingLB: "正在讀取排行榜...",
+    emptyLB: "目前還沒有紀錄，快來搶頭香！",
+    units: {
+      slime:   { name: "史萊姆", desc: "<b>史萊姆</b>｜便宜基礎射擊，命中時略微減緩英雄移速。" },
+      goblin:  { name: "哥布林", desc: "<b>哥布林射手</b>｜射程遠、攻速快，單體輸出穩定。" },
+      frost:   { name: "冰魔偶", desc: "<b>冰霜魔偶</b>｜釋放範圍寒氣，大幅減速周圍敵人。" },
+      pumpkin: { name: "南瓜炮", desc: "<b>南瓜炸彈</b>｜範圍爆破傷害，專剋成群英雄。" },
+      dragon:  { name: "暗黑龍", desc: "<b>暗黑龍炎</b>｜超高單體傷害，專融聖騎士與勇者。" }
+    }
+  },
+  en: {
+    title: "🏰 Chibi Demon Castle TD",
+    sub: "Heroes march from the top! Defeat is certain—survive as long as you can!",
+    namePlaceholder: "Enter Demon Name...",
+    start: "Start Defense ▶",
+    viewLB: "🏆 Leaderboard",
+    hp: "Castle HP", mana: "Mana", time: "Time", wave: "Wave",
+    defaultTip: "Pick a cute monster below, then tap an empty tile to deploy!",
+    upgrade: "Up", sell: "Sell",
+    ultReady: "🔥 Demon Roar (Stun + AoE)",
+    ultCD: "🔥 Roar CD",
+    goTitle: "💀 Castle Fallen!",
+    goSummary: (t, w) => `You survived <b>${t}</b> (Wave <b>${w}</b>)`,
+    restart: "Play Again ↻",
+    backMenu: "Main Menu",
+    lbTitle: "🏆 Survival Leaderboard",
+    close: "Back",
+    lbRank: "#", lbName: "Demon", lbTime: "Time", lbWave: "Wv",
+    saving: "Uploading score...",
+    savedOnline: "✅ Synced to Google Sheets!",
+    savedLocal: "ℹ️ Saved locally (no cloud URL set)",
+    loadingLB: "Loading leaderboard...",
+    emptyLB: "No records yet. Be the first!",
+    units: {
+      slime:   { name: "Slime", desc: "<b>Slime</b>｜Cheap shot that slightly slows heroes on hit." },
+      goblin:  { name: "Goblin", desc: "<b>Goblin Archer</b>｜Long range & fast single-target DPS." },
+      frost:   { name: "Frost", desc: "<b>Frost Golem</b>｜AoE chill pulse that heavily slows enemies." },
+      pumpkin: { name: "Bomb", desc: "<b>Pumpkin Bomb</b>｜Splash damage, great against hero crowds." },
+      dragon:  { name: "Dragon", desc: "<b>Dark Dragon</b>｜Massive damage to melt Paladins & Bosses." }
+    }
+  }
+};
+
+const UNIT_DEFS = [
+  { id: "slime",   icon: "🟢", cost: 50,  range: 78,  rate: 0.9, dmg: 14, color: "#7bed9f", slow: 0.78, splash: 0 },
+  { id: "goblin",  icon: "🏹", cost: 80,  range: 120, rate: 0.6, dmg: 22, color: "#eccc68", slow: 1,    splash: 0 },
+  { id: "frost",   icon: "🧊", cost: 110, range: 82,  rate: 1.4, dmg: 12, color: "#70a1ff", slow: 0.45, splash: 82, isPulse: true },
+  { id: "pumpkin", icon: "🎃", cost: 140, range: 95,  rate: 1.5, dmg: 38, color: "#ff7f50", slow: 1,    splash: 50 },
+  { id: "dragon",  icon: "🐲", cost: 220, range: 115, rate: 0.85,dmg: 70, color: "#ff4757", slow: 1,    splash: 0 }
+];
+
+// 9x12 Grid (40px per cell -> 360x480)
+const COLS = 9, ROWS = 12, CELL = 40;
+// Top-to-Bottom winding path
+const PATH_CELLS = [
+  [4,0],[4,1],[3,1],[2,1],[1,1],[1,2],[1,3],
+  [2,3],[3,3],[4,3],[5,3],[6,3],[7,3],
+  [7,4],[7,5],[6,5],[5,5],[4,5],[3,5],[2,5],[1,5],
+  [1,6],[1,7],[2,7],[3,7],[4,7],[5,7],[6,7],[7,7],
+  [7,8],[7,9],[6,9],[5,9],[4,9],[4,10],[4,11]
+];
+const PATH_SET = new Set(PATH_CELLS.map(p => `${p[0]},${p[1]}`));
+const WAYPOINTS = PATH_CELLS.map(([c, r]) => ({ x: c * CELL + CELL / 2, y: r * CELL + CELL / 2 }));
+
+// Audio Helper
+let muted = false;
+const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+function beep(freq, dur = 0.08, type = "sine", vol = 0.08) {
+  if (muted) return;
+  try {
+    if (audioCtx.state === "suspended") audioCtx.resume();
+    const o = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    o.type = type; o.frequency.value = freq;
+    g.gain.setValueAtTime(vol, audioCtx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+    o.connect(g); g.connect(audioCtx.destination);
+    o.start(); o.stop(audioCtx.currentTime + dur);
+  } catch(e){}
+}
+
+// State
+let lang = localStorage.getItem("td_lang") || "zh";
+let gameRunning = false;
+let gameSpeed = 1;
+let hp = 20, mana = 180, elapsed = 0, wave = 1;
+let spawnTimer = 0, waveTimer = 0, spawnedInWave = 0;
+let ultCooldown = 0;
+const ULT_MAX_CD = 22;
+
+let selectedShopId = "slime";
+let selectedTower = null;
+let towers = [], enemies = [], bullets = [], particles = [], floats = [];
+
+const canvas = document.getElementById("gameCanvas");
+const ctx = canvas.getContext("2d");
+
+function formatTime(sec) {
+  const s = Math.floor(sec);
+  const m = Math.floor(s / 60);
+  const r = s % 60;
+  return `${String(m).padStart(2, "0")}:${String(r).padStart(2, "0")}`;
+}
+
+function setLang(l) {
+  lang = l;
+  localStorage.setItem("td_lang", l);
+  const t = I18N[lang];
+  document.getElementById("btn-zh").classList.toggle("active", l === "zh");
+  document.getElementById("btn-en").classList.toggle("active", l === "en");
+  document.getElementById("t-title").textContent = t.title;
+  document.getElementById("t-sub").textContent = t.sub;
+  document.getElementById("playerName").placeholder = t.namePlaceholder;
+  document.getElementById("btnStart").textContent = t.start;
+  document.getElementById("btnOpenLB").textContent = t.viewLB;
+  document.getElementById("lbl-hp").textContent = t.hp;
+  document.getElementById("lbl-mana").textContent = t.mana;
+  document.getElementById("lbl-time").textContent = t.time;
+  document.getElementById("lbl-wave").textContent = t.wave;
+  document.getElementById("btnUpgrade").textContent = t.upgrade;
+  document.getElementById("btnSell").textContent = t.sell;
+  document.getElementById("go-title").textContent = t.goTitle;
+  document.getElementById("btnRestart").textContent = t.restart;
+  document.getElementById("btnBackMenu").textContent = t.backMenu;
+  document.getElementById("lb-title").textContent = t.lbTitle;
+  document.getElementById("btnCloseLB").textContent = t.close;
+  renderShop();
+  updateInfoBar();
+}
+
+function renderShop() {
+  const panel = document.getElementById("shopPanel");
+  const t = I18N[lang];
+  panel.innerHTML = "";
+  UNIT_DEFS.forEach(u => {
+    const btn = document.createElement("button");
+    btn.className = "unit-btn" + (selectedShopId === u.id && !selectedTower ? " selected" : "") + (mana < u.cost ? " disabled" : "");
+    btn.innerHTML = `<span class="unit-icon">${u.icon}</span><span class="unit-name">${t.units[u.id].name}</span><span class="unit-cost">💧${u.cost}</span>`;
+    btn.onclick = () => {
+      selectedTower = null;
+      selectedShopId = u.id;
+      beep(420, 0.05);
+      updateShopUI();
+      updateInfoBar();
+    };
+    panel.appendChild(btn);
+  });
+}
+
+function updateShopUI() {
+  const btns = document.querySelectorAll("#shopPanel .unit-btn");
+  UNIT_DEFS.forEach((u, i) => {
+    const btn = btns[i];
+    if (!btn) return;
+    btn.classList.toggle("selected", selectedShopId === u.id && !selectedTower);
+    btn.classList.toggle("disabled", mana < u.cost);
+  });
+}
+
+function updateInfoBar() {
+  const t = I18N[lang];
+  const info = document.getElementById("infoText");
+  const acts = document.getElementById("towerActions");
+  if (selectedTower) {
+    const def = UNIT_DEFS.find(d => d.id === selectedTower.id);
+    const upCost = Math.floor(def.cost * 0.85 * selectedTower.level);
+    const sellVal = Math.floor(selectedTower.totalSpent * 0.65);
+    info.innerHTML = `${def.icon} <b>${t.units[def.id].name} Lv.${selectedTower.level}</b> | DMG:${Math.round(selectedTower.dmg)}<br>${t.upgrade}: 💧${upCost} | ${t.sell}: +💧${sellVal}`;
+    document.getElementById("btnUpgrade").textContent = `${t.upgrade} (${upCost})`;
+    document.getElementById("btnUpgrade").disabled = mana < upCost || selectedTower.level >= 5;
+    if (selectedTower.level >= 5) document.getElementById("btnUpgrade").textContent = "MAX";
+    document.getElementById("btnSell").textContent = `${t.sell} (+${sellVal})`;
+    acts.classList.remove("hidden");
+  } else {
+    acts.classList.add("hidden");
+    if (selectedShopId) {
+      info.innerHTML = t.units[selectedShopId].desc;
+    } else {
+      info.innerHTML = t.defaultTip;
+    }
+  }
+}
+
+function startGame() {
+  hp = 20; mana = 180; elapsed = 0; wave = 1;
+  spawnTimer = 0.6; waveTimer = 0; spawnedInWave = 0;
+  ultCooldown = 0;
+  towers = []; enemies = []; bullets = []; particles = []; floats = [];
+  selectedTower = null; selectedShopId = "slime";
+  gameRunning = true;
+  document.getElementById("startOverlay").classList.add("hidden");
+  document.getElementById("gameOverOverlay").classList.add("hidden");
+  updateShopUI();
+  updateInfoBar();
+  beep(520, 0.12, "triangle");
+}
+
+function spawnEnemy() {
+  const scale = Math.pow(1.24, wave - 1);
+  let type = "squire", icon = "⚔️", baseHp = 55, speed = 40, reward = 14, dmg = 1, radius = 12;
+
+  const r = Math.random();
+  if (wave >= 2 && r < 0.25) { type = "rogue"; icon = "🗡️"; baseHp = 38; speed = 64; reward = 16; dmg = 1; }
+  else if (wave >= 3 && r < 0.45) { type = "paladin"; icon = "🛡️"; baseHp = 135; speed = 30; reward = 24; dmg = 2; radius = 14; }
+  else if (wave >= 4 && r < 0.62) { type = "mage"; icon = "🧙"; baseHp = 85; speed = 46; reward = 22; dmg = 2; }
+
+  // Guaranteed boss every 3 waves (or extra bosses in late waves)
+  if ((wave % 3 === 0 && spawnedInWave === 5) || (wave >= 9 && r > 0.8)) {
+    type = "hero"; icon = "👑"; baseHp = 380; speed = 34; reward = 60; dmg = 5; radius = 17;
+  }
+
+  enemies.push({
+    x: WAYPOINTS[0].x, y: WAYPOINTS[0].y - 16,
+    wp: 1, type, icon,
+    hp: baseHp * scale, maxHp: baseHp * scale,
+    speed: speed * (1 + Math.min(wave * 0.03, 0.6)),
+    reward, dmg, radius,
+    slowTimer: 0, slowFactor: 1, stunTimer: 0, healTimer: 0
+  });
+  spawnedInWave++;
+}
+
+function addFloat(x, y, text, color) {
+  floats.push({ x, y, text, color, life: 0.7 });
+}
+
+function addParticles(x, y, color, count = 6) {
+  for (let i = 0; i < count; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const sp = 20 + Math.random() * 50;
+    particles.push({ x, y, vx: Math.cos(a)*sp, vy: Math.sin(a)*sp, color, life: 0.35 + Math.random()*0.2 });
+  }
+}
+
+function update(dt) {
+  if (!gameRunning) return;
+  const sDt = dt * gameSpeed;
+  elapsed += sDt;
+  mana += sDt * (3.5 + wave * 0.25); // Passive mana regen
+  if (ultCooldown > 0) ultCooldown = Math.max(0, ultCooldown - sDt);
+
+  // Wave progression (every 18 seconds, escalating relentlessly)
+  waveTimer += sDt;
+  if (waveTimer >= 18) {
+    waveTimer = 0;
+    wave++;
+    spawnedInWave = 0;
+    addFloat(180, 40, `WAVE ${wave}!`, "#ffd166");
+    beep(330, 0.15, "sawtooth", 0.06);
+  }
+
+  // Spawning
+  const spawnInterval = Math.max(0.32, 1.45 - wave * 0.1);
+  spawnTimer -= sDt;
+  if (spawnTimer <= 0) {
+    spawnTimer = spawnInterval;
+    spawnEnemy();
+  }
+
+  // Update enemies
+  for (let i = enemies.length - 1; i >= 0; i--) {
+    const e = enemies[i];
+    if (e.stunTimer > 0) { e.stunTimer -= sDt; continue; }
+    if (e.slowTimer > 0) { e.slowTimer -= sDt; } else { e.slowFactor = 1; }
+
+    // Paladin heals nearby allies
+    if (e.type === "paladin") {
+      e.healTimer += sDt;
+      if (e.healTimer >= 2.2) {
+        e.healTimer = 0;
+        enemies.forEach(a => {
+          if (Math.hypot(a.x - e.x, a.y - e.y) < 55) a.hp = Math.min(a.maxHp, a.hp + a.maxHp * 0.1);
+        });
+        addParticles(e.x, e.y, "#2ed573", 4);
+      }
+    }
+
+    const target = WAYPOINTS[e.wp];
+    const dx = target.x - e.x, dy = target.y - e.y;
+    const dist = Math.hypot(dx, dy);
+    const move = e.speed * e.slowFactor * sDt;
+    if (dist <= move) {
+      e.x = target.x; e.y = target.y;
+      e.wp++;
+      if (e.wp >= WAYPOINTS.length) {
+        hp -= e.dmg;
+        addFloat(180, 445, `-${e.dmg} HP`, "#ff595e");
+        beep(150, 0.18, "sawtooth", 0.12);
+        enemies.splice(i, 1);
+        if (hp <= 0) {
+          hp = 0;
+          endGame();
+          return;
+        }
+        continue;
+      }
+    } else {
+      e.x += (dx / dist) * move;
+      e.y += (dy / dist) * move;
+    }
+  }
+
+  // Update towers
+  towers.forEach(tw => {
+    tw.cd -= sDt;
+    if (tw.cd > 0) return;
+
+    // Target furthest enemy along path in range
+    let best = null;
+    for (const e of enemies) {
+      if (Math.hypot(e.x - tw.x, e.y - tw.y) <= tw.range) {
+        if (!best || e.wp > best.wp) best = e;
+      }
+    }
+    if (!best) return;
+
+    tw.cd = tw.rate;
+    if (tw.isPulse) {
+      // Frost pulse AoE
+      enemies.forEach(e => {
+        if (Math.hypot(e.x - tw.x, e.y - tw.y) <= tw.range) {
+          e.hp -= tw.dmg;
+          e.slowFactor = Math.min(e.slowFactor, tw.slow);
+          e.slowTimer = 2.0;
+        }
+      });
+      tw.pulseAnim = 0.25;
+      beep(680, 0.06, "sine", 0.04);
+    } else {
+      bullets.push({
+        x: tw.x, y: tw.y, target: best, speed: 270,
+        dmg: tw.dmg, color: tw.color, slow: tw.slow, splash: tw.splash
+      });
+      beep(tw.id === "dragon" ? 260 : 540, 0.04, "triangle", 0.03);
+    }
+  });
+
+  // Update bullets
+  for (let i = bullets.length - 1; i >= 0; i--) {
+    const b = bullets[i];
+    if (!b.target || b.target.hp <= 0) { bullets.splice(i, 1); continue; }
+    const dx = b.target.x - b.x, dy = b.target.y - b.y;
+    const dist = Math.hypot(dx, dy);
+    const step = b.speed * sDt;
+    if (dist <= step) {
+      if (b.splash > 0) {
+        enemies.forEach(e => {
+          if (Math.hypot(e.x - b.target.x, e.y - b.target.y) <= b.splash) {
+            e.hp -= b.dmg;
+          }
+        });
+        addParticles(b.target.x, b.target.y, b.color, 8);
+      } else {
+        b.target.hp -= b.dmg;
+        if (b.slow < 1) {
+          b.target.slowFactor = Math.min(b.target.slowFactor, b.slow);
+          b.target.slowTimer = 1.4;
+        }
+        addParticles(b.target.x, b.target.y, b.color, 3);
+      }
+      bullets.splice(i, 1);
+    } else {
+      b.x += (dx / dist) * step;
+      b.y += (dy / dist) * step;
+    }
+  }
+
+  // Cleanup dead enemies
+  for (let i = enemies.length - 1; i >= 0; i--) {
+    const e = enemies[i];
+    if (e.hp <= 0) {
+      mana += e.reward;
+      addFloat(e.x, e.y - 10, `+${e.reward}`, "#64dfdf");
+      addParticles(e.x, e.y, "#ffd166", 6);
+      enemies.splice(i, 1);
+    }
+  }
+
+  // Particles & floats
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i]; p.x += p.vx * sDt; p.y += p.vy * sDt; p.life -= sDt;
+    if (p.life <= 0) particles.splice(i, 1);
+  }
+  for (let i = floats.length - 1; i >= 0; i--) {
+    const f = floats[i]; f.y -= 28 * sDt; f.life -= sDt;
+    if (f.life <= 0) floats.splice(i, 1);
+  }
+
+  // Update HUD
+  document.getElementById("val-hp").textContent = hp;
+  document.getElementById("val-mana").textContent = Math.floor(mana);
+  document.getElementById("val-time").textContent = formatTime(elapsed);
+  document.getElementById("val-wave").textContent = wave;
+  const ultBtn = document.getElementById("btnUlt");
+  if (ultCooldown <= 0) {
+    ultBtn.disabled = false;
+    ultBtn.textContent = I18N[lang].ultReady;
+  } else {
+    ultBtn.disabled = true;
+    ultBtn.textContent = `${I18N[lang].ultCD} (${Math.ceil(ultCooldown)}s)`;
+  }
+  updateShopUI();
+  if (selectedTower) updateInfoBar();
+}
+
+function draw() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  // Cute grass/stone grid
+  for (let r = 0; r < ROWS; r++) {
+    for (let c = 0; c < COLS; c++) {
+      const isPath = PATH_SET.has(`${c},${r}`);
+      ctx.fillStyle = isPath ? "#4a3b5c" : ((r + c) % 2 === 0 ? "#2e203f" : "#342447");
+      ctx.fillRect(c * CELL, r * CELL, CELL, CELL);
+      if (!isPath) {
+        ctx.strokeStyle = "rgba(255,255,255,0.04)";
+        ctx.strokeRect(c * CELL, r * CELL, CELL, CELL);
+      }
+    }
+  }
+
+  // Hero portal at top
+  ctx.font = "28px sans-serif";
+  ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  ctx.fillText("🚪", WAYPOINTS[0].x, WAYPOINTS[0].y + 2);
+
+  // Demon Castle at bottom
+  ctx.fillStyle = "#5b2a86";
+  ctx.beginPath();
+  ctx.roundRect(WAYPOINTS[WAYPOINTS.length-1].x - 32, 434, 64, 44, 12);
+  ctx.fill();
+  ctx.font = "34px sans-serif";
+  ctx.fillText("🏰", WAYPOINTS[WAYPOINTS.length-1].x, 456);
+
+  // Range preview if tower selected
+  if (selectedTower) {
+    ctx.beginPath();
+    ctx.arc(selectedTower.x, selectedTower.y, selectedTower.range, 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(255, 209, 102, 0.14)";
+    ctx.fill();
+    ctx.strokeStyle = "rgba(255, 209, 102, 0.65)";
+    ctx.stroke();
+  }
+
+  // Towers
+  towers.forEach(tw => {
+    if (tw.pulseAnim > 0) {
+      ctx.beginPath();
+      ctx.arc(tw.x, tw.y, tw.range * (1 - tw.pulseAnim * 2), 0, Math.PI * 2);
+      ctx.strokeStyle = "rgba(112, 161, 255, 0.6)";
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      ctx.lineWidth = 1;
+      tw.pulseAnim = Math.max(0, tw.pulseAnim - 0.016);
+    }
+    ctx.fillStyle = "#1f132e";
+    ctx.beginPath(); ctx.arc(tw.x, tw.y, 17, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = tw.color; ctx.lineWidth = 2; ctx.stroke(); ctx.lineWidth = 1;
+    ctx.font = "22px sans-serif";
+    ctx.fillText(tw.icon, tw.x, tw.y + 1);
+    // Cute level stars
+    ctx.font = "bold 9px sans-serif";
+    ctx.fillStyle = "#ffd166";
+    ctx.fillText("★".repeat(tw.level), tw.x, tw.y + 16);
+  });
+
+  // Enemies
+  enemies.forEach(e => {
+    ctx.font = `${e.type === "hero" ? 28 : 22}px sans-serif`;
+    ctx.fillText(e.icon, e.x, e.y);
+    if (e.stunTimer > 0) { ctx.font = "12px sans-serif"; ctx.fillText("💫", e.x, e.y - 16); }
+    else if (e.slowTimer > 0) { ctx.font = "10px sans-serif"; ctx.fillText("❄️", e.x + 12, e.y - 10); }
+    // HP bar
+    const bw = e.type === "hero" ? 30 : 22;
+    ctx.fillStyle = "#111";
+    ctx.fillRect(e.x - bw/2, e.y - 18, bw, 4);
+    ctx.fillStyle = e.type === "hero" ? "#ffd166" : "#ff595e";
+    ctx.fillRect(e.x - bw/2, e.y - 18, bw * Math.max(0, e.hp / e.maxHp), 4);
+  });
+
+  // Bullets
+  bullets.forEach(b => {
+    ctx.fillStyle = b.color;
+    ctx.beginPath(); ctx.arc(b.x, b.y, b.splash ? 6 : 4, 0, Math.PI * 2); ctx.fill();
+  });
+
+  // Particles
+  particles.forEach(p => {
+    ctx.fillStyle = p.color;
+    ctx.globalAlpha = Math.max(0, p.life * 2);
+    ctx.beginPath(); ctx.arc(p.x, p.y, 3, 0, Math.PI * 2); ctx.fill();
+  });
+  ctx.globalAlpha = 1;
+
+  // Floating texts
+  ctx.font = "bold 12px sans-serif";
+  floats.forEach(f => {
+    ctx.fillStyle = f.color;
+    ctx.globalAlpha = Math.max(0, f.life * 1.4);
+    ctx.fillText(f.text, f.x, f.y);
+  });
+  ctx.globalAlpha = 1;
+}
+
+// Input Handling (Mouse & Touch)
+canvas.addEventListener("pointerdown", e => {
+  if (!gameRunning) return;
+  const rect = canvas.getBoundingClientRect();
+  const x = (e.clientX - rect.left) * (canvas.width / rect.width);
+  const y = (e.clientY - rect.top) * (canvas.height / rect.height);
+  const col = Math.floor(x / CELL), row = Math.floor(y / CELL);
+  if (col < 0 || col >= COLS || row < 0 || row >= ROWS) return;
+
+  const existing = towers.find(t => t.col === col && t.row === row);
+  if (existing) {
+    selectedTower = existing;
+    beep(460, 0.05);
+    updateShopUI(); updateInfoBar();
+    return;
+  }
+
+  if (PATH_SET.has(`${col},${row}`)) {
+    selectedTower = null;
+    updateShopUI(); updateInfoBar();
+    return;
+  }
+
+  if (selectedShopId) {
+    const def = UNIT_DEFS.find(d => d.id === selectedShopId);
+    if (mana >= def.cost) {
+      mana -= def.cost;
+      towers.push({
+        col, row, x: col * CELL + CELL/2, y: row * CELL + CELL/2,
+        ...def, level: 1, cd: 0, totalSpent: def.cost, pulseAnim: 0
+      });
+      beep(620, 0.08, "sine");
+      addParticles(col * CELL + CELL/2, row * CELL + CELL/2, def.color, 6);
+      updateShopUI();
+    } else {
+      addFloat(x, y, "No Mana!", "#ff595e");
+      beep(180, 0.1, "sawtooth", 0.05);
+    }
+  }
+});
+
+// Buttons
+document.getElementById("btnUpgrade").onclick = () => {
+  if (!selectedTower || selectedTower.level >= 5) return;
+  const def = UNIT_DEFS.find(d => d.id === selectedTower.id);
+  const cost = Math.floor(def.cost * 0.85 * selectedTower.level);
+  if (mana >= cost) {
+    mana -= cost;
+    selectedTower.level++;
+    selectedTower.totalSpent += cost;
+    selectedTower.dmg *= 1.45;
+    selectedTower.range += 6;
+    beep(740, 0.1, "triangle");
+    addParticles(selectedTower.x, selectedTower.y, "#ffd166", 8);
+    updateInfoBar();
+  }
+};
+
+document.getElementById("btnSell").onclick = () => {
+  if (!selectedTower) return;
+  mana += Math.floor(selectedTower.totalSpent * 0.65);
+  towers = towers.filter(t => t !== selectedTower);
+  selectedTower = null;
+  beep(300, 0.08);
+  updateShopUI();
+  updateInfoBar();
+};
+
+document.getElementById("btnUlt").onclick = () => {
+  if (!gameRunning || ultCooldown > 0) return;
+  ultCooldown = ULT_MAX_CD;
+  enemies.forEach(e => {
+    e.hp -= 45 + wave * 18;
+    e.stunTimer = 2.8;
+    addParticles(e.x, e.y, "#ff595e", 5);
+  });
+  addFloat(180, 200, "ROAR!!", "#ff595e");
+  beep(120, 0.35, "sawtooth", 0.14);
+};
+
+document.getElementById("btnSpeed").onclick = e => {
+  gameSpeed = gameSpeed === 1 ? 2 : 1;
+  e.target.textContent = `${gameSpeed}x`;
+};
+document.getElementById("btnMute").onclick = e => {
+  muted = !muted;
+  e.target.textContent = muted ? "🔇" : "🔊";
+};
+
+// ================= Leaderboard Logic (Google Sheets + Local Fallback) =================
+function getLocalScores() {
+  try { return JSON.parse(localStorage.getItem("chibi_td_lb") || "[]"); }
+  catch { return []; }
+}
+function saveLocalScore(entry) {
+  const list = getLocalScores();
+  list.push(entry);
+  list.sort((a, b) => b.seconds - a.seconds);
+  localStorage.setItem("chibi_td_lb", JSON.stringify(list.slice(0, 20)));
+}
+function renderLBTable(containerId, list) {
+  const t = I18N[lang];
+  const box = document.getElementById(containerId);
+  if (!list || !list.length) {
+    box.innerHTML = `<div style="text-align:center;padding:12px;color:#c8b8db;">${t.emptyLB}</div>`;
+    return;
+  }
+  let html = `<div class="lb-row head"><div>${t.lbRank}</div><div>${t.lbName}</div><div>${t.lbTime}</div><div>${t.lbWave}</div></div>`;
+  list.slice(0, 15).forEach((r, idx) => {
+    html += `<div class="lb-row"><div>${idx + 1}</div><div>${r.name}</div><div style="color:#ffd166;">${formatTime(r.seconds)}</div><div>${r.wave}</div></div>`;
+  });
+  box.innerHTML = html;
+}
+
+async function fetchLeaderboard() {
+  if (!GOOGLE_SHEET_API_URL) return getLocalScores();
+  try {
+    const res = await fetch(GOOGLE_SHEET_API_URL);
+    const data = await res.json();
+    return Array.isArray(data) ? data : getLocalScores();
+  } catch {
+    return getLocalScores();
+  }
+}
+
+async function endGame() {
+  gameRunning = false;
+  const t = I18N[lang];
+  const name = (document.getElementById("playerName").value.trim() || "Demon");
+  localStorage.setItem("td_player_name", name);
+  const entry = { name, seconds: Math.floor(elapsed), wave, date: new Date().toISOString() };
+
+  document.getElementById("go-summary").innerHTML = t.goSummary(formatTime(elapsed), wave);
+  document.getElementById("gameOverOverlay").classList.remove("hidden");
+  document.getElementById("save-status").textContent = t.saving;
+
+  saveLocalScore(entry);
+  if (GOOGLE_SHEET_API_URL) {
+    try {
+      await fetch(GOOGLE_SHEET_API_URL, {
+        method: "POST",
+        mode: "no-cors",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(entry)
+      });
+      document.getElementById("save-status").textContent = t.savedOnline;
+    } catch {
+      document.getElementById("save-status").textContent = t.savedLocal;
+    }
+  } else {
+    document.getElementById("save-status").textContent = t.savedLocal;
+  }
+  const lb = await fetchLeaderboard();
+  renderLBTable("go-lb", lb);
+}
+
+// UI Bindings
+document.getElementById("btn-zh").onclick = () => setLang("zh");
+document.getElementById("btn-en").onclick = () => setLang("en");
+document.getElementById("btnStart").onclick = startGame;
+document.getElementById("btnRestart").onclick = startGame;
+document.getElementById("btnBackMenu").onclick = () => {
+  document.getElementById("gameOverOverlay").classList.add("hidden");
+  document.getElementById("startOverlay").classList.remove("hidden");
+};
+document.getElementById("btnOpenLB").onclick = async () => {
+  document.getElementById("lbOverlay").classList.remove("hidden");
+  document.getElementById("lb-status").textContent = I18N[lang].loadingLB;
+  const lb = await fetchLeaderboard();
+  document.getElementById("lb-status").textContent = GOOGLE_SHEET_API_URL ? "Google Sheets" : "LocalStorage";
+  renderLBTable("lb-content", lb);
+};
+document.getElementById("btnCloseLB").onclick = () => {
+  document.getElementById("lbOverlay").classList.add("hidden");
+};
+
+// Init
+document.getElementById("playerName").value = localStorage.getItem("td_player_name") || "";
+setLang(lang);
+
+let lastTime = performance.now();
+function loop(now) {
+  const dt = Math.min(0.05, (now - lastTime) / 1000);
+  lastTime = now;
+  update(dt);
+  draw();
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
